@@ -249,6 +249,34 @@ swift build -c release
 .build/release/VimiumNative
 ```
 
+## Install as a macOS app & LaunchAgent daemon (starts at login)
+
+```sh
+# Build VimiumNative.app, install to /Applications/VimiumNative.app,
+# link ~/.local/bin/vimium-native, and register ~/Library/LaunchAgents/com.kbeaulieu.vimium-native.plist
+./scripts/install.sh
+```
+
+Once installed:
+- Toggle **Launch at Login** directly from the `𝑽𝑰` menu bar item
+- Or manage the LaunchAgent from the terminal:
+
+```sh
+vimium-native service status
+vimium-native service restart
+vimium-native service stop
+vimium-native service start
+vimium-native service uninstall
+```
+
+Logs are written to `~/Library/Logs/VimiumNative.log` and `~/Library/Logs/VimiumNative.err.log`.
+
+To completely uninstall the app bundle and LaunchAgent:
+
+```sh
+./scripts/uninstall.sh
+```
+
 ## Build for distribution
 
 Shown for transparency of the build step, no need to run it
