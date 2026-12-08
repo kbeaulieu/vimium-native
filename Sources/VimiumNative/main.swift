@@ -3,6 +3,8 @@ import SwiftUI
 
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
+  private var permissionTimer: Timer?
+
   override init() {
     super.init()
     AppEventManager.add(FzFindListener())
@@ -10,15 +12,43 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    let missing = missingPermissions(prompt: true)
+    attemptStartListening(prompt: true)
+  }
+
+  private func attemptStartListening(prompt: Bool) {
+    let missing = missingPermissions(prompt: prompt)
     if !missing.isEmpty {
-      exitWithPermissionHint(missing)
+      if prompt {
+        printPermissionHint(missing)
+      }
+      AppCommands.shared.updatePermissionState(missing: missing, tapFailed: false)
+      schedulePermissionPoll()
+      return
     }
-    if !AppEventManager.listen() {
-      exitWithPermissionHint(
+
+    if AppEventManager.listen() {
+      permissionTimer?.invalidate()
+      permissionTimer = nil
+      AppCommands.shared.updatePermissionState(missing: [], tapFailed: false)
+      print("Listening to trigger key")
+      return
+    }
+
+    if prompt {
+      printPermissionHint(
         ["Accessibility", "Input Monitoring"], reason: "Failed to create event tap.")
     }
-    print("Listening to trigger key")
+    AppCommands.shared.updatePermissionState(missing: [], tapFailed: true)
+    schedulePermissionPoll()
+  }
+
+  private func schedulePermissionPoll() {
+    guard permissionTimer == nil else { return }
+    permissionTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated {
+        self?.attemptStartListening(prompt: false)
+      }
+    }
   }
 
   /// Returns names of the missing permissions required for the event tap.
@@ -42,30 +72,36 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     return missing
   }
 
-  private func exitWithPermissionHint(_ permissions: [String], reason: String? = nil) -> Never {
+  private func printPermissionHint(_ permissions: [String], reason: String? = nil) {
     let list = permissions.joined(separator: ", ")
+    let targetDescription =
+      LaunchAgentManager.isAppBundle
+      ? Bundle.main.bundleURL.lastPathComponent
+      : "the 'runner' aka your terminal client e.g. iTerm2"
     print(
       """
 
-        \(reason ?? "Missing permissions: \(list).") Can't work with that.
+        \(reason ?? "Missing permissions: \(list).") Waiting for permissions...
 
-        You must allow \(list) permission to the 'runner' aka your terminal client e.g. iTerm2.
+        You must allow \(list) permission to \(targetDescription).
         For each of: \(list)
 
           1. Go to Settings -> Privacy & Security -> <Permission>
           2. Press "+" (or toggle the entry if it's already listed)
-          3. Add your terminal app
-          4. Restart the vimium
+          3. Add \(targetDescription)
+          4. Restart VimiumNative if Input Monitoring was just enabled
 
       """)
-    exit(1)
   }
 
   func applicationWillTerminate(_ notification: Notification) {
+    permissionTimer?.invalidate()
+    permissionTimer = nil
     AppEventManager.stop()
   }
 }
 
+setvbuf(stdout, nil, _IOLBF, 0)
 let delegate = AppDelegate()
 NSApplication.shared.delegate = delegate
 NSApplication.shared.setActivationPolicy(NSApplication.ActivationPolicy.accessory)
