@@ -20,8 +20,8 @@ class WindowBuilder {
     defer: false
   )
 
-  private func resizeToFit() {
-    if let screen = NSScreen.main {
+  private func resizeToFit(on screen: NSScreen? = nil) {
+    if let screen = screen ?? EventUtils.activeScreen() {
       let screenFrame = screen.frame
       window.setFrame(screenFrame, display: true)
     }
@@ -45,8 +45,8 @@ class WindowBuilder {
     window.contentView?.addSubview(hostingView)
   }
 
-  func front() -> WindowBuilder {
-    resizeToFit()
+  func front(on screen: NSScreen? = nil) -> WindowBuilder {
+    resizeToFit(on: screen)
     window.makeKeyAndOrderFront(nil)
     return self
   }
@@ -83,8 +83,8 @@ class WindowBuilder {
     return self
   }
 
-  func native() -> NSWindow {
-    resizeToFit()
+  func native(on screen: NSScreen? = nil) -> NSWindow {
+    resizeToFit(on: screen)
     return window
   }
 

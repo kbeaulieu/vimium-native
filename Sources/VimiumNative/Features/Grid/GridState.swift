@@ -17,7 +17,9 @@ final class GridHintsState: ObservableObject {
 
 @MainActor
 class GridMouseState: ObservableObject {
+  // Stored in global Quartz display coordinates; `windowOrigin` maps them into `mouseWindow`.
   @Published var position = CGPointMake(0, 0)
+  @Published var windowOrigin = CGPointMake(0, 0)
   @Published var dragging = false
   @Published var focusedRect: CGRect?
 

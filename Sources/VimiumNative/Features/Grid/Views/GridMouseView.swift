@@ -18,13 +18,19 @@ struct GridMouseView: View {
       Ellipse()
         .fill(color)
         .frame(width: length, height: length)
-        .position(self.state.position)
+        .position(
+          x: self.state.position.x - self.state.windowOrigin.x,
+          y: self.state.position.y - self.state.windowOrigin.y
+        )
 
       if let rect = state.focusedRect {
         ZStack {}
           .frame(width: rect.width, height: rect.height)
           .overlay(overlay)
-          .position(x: rect.midX, y: rect.midY)
+          .position(
+            x: rect.midX - self.state.windowOrigin.x,
+            y: rect.midY - self.state.windowOrigin.y
+          )
       } else {
         ZStack {}
           .frame(width: geo.frame(in: .global).width, height: geo.frame(in: .global).height)

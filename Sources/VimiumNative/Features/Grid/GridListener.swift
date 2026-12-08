@@ -14,6 +14,8 @@ class GridListener: Listener {
   private let cursourLen: CGFloat = 10
   private var hintSelected = false
   private var isReopened = false
+  private var activeScreen: NSScreen?
+  private var activeQuartzFrame: CGRect?
   private let mappings = AppOptions.shared.keyMappings
   private let maxScroll = 99999
   private let scrollSize = AppOptions.shared.scrollSize
@@ -27,7 +29,7 @@ class GridListener: Listener {
   init() {
     hintsWindow.render(AnyView(GridHintsView())).call()
     mouseWindow.render(AnyView(GridMouseView())).call()
-    let _ = renderGridView()
+    configureGrid(on: EventUtils.activeScreen())
   }
 
   func matches(_ event: CGEvent) -> Bool {
@@ -41,10 +43,6 @@ class GridListener: Listener {
   private lazy var keyToPrimeAction: [KeyMapping: (_: CGEvent) -> Bool] = [
     mappings.startScroll: { _ in
       guard let app = NSWorkspace.shared.frontmostApplication else { return true }
-      self.clearHints()
-      self.hintSelected = true
-      self.mouseWindow.front().call()
-      let pid = app.processIdentifier
       let appEl = AXUIElementCreateApplication(app.processIdentifier)
       var winRef: CFTypeRef?
       let winResult = AXUIElementCopyAttributeValue(
@@ -56,22 +54,40 @@ class GridListener: Listener {
       guard let bound = windowEl.bound else {
         return true
       }
+
+      let screen = EventUtils.screen(forQuartzRect: bound) ?? EventUtils.activeScreen()
+      let quartzFrame = screen.map { EventUtils.quartzFrame(of: $0) }
+      self.activeScreen = screen
+      self.activeQuartzFrame = quartzFrame
+      self.clearHints()
+      self.hintSelected = true
+      self.mouseState.windowOrigin = quartzFrame?.origin ?? .zero
       self.mouseState.focusedRect = bound
+      self.mouseWindow.front(on: screen).call()
       self.moveTo(x: bound.midX, y: bound.midY)
       return false
     },
     mappings.showGrid: { _ in
-      if self.renderGridView() {
+      if !self.hintSelected && self.appListener != nil {
         return true
       }
-      self.hintsWindow.front().hideCursor().call()
+      let screen = EventUtils.activeScreen()
+      self.activeScreen = screen
+      self.activeQuartzFrame = screen.map { EventUtils.quartzFrame(of: $0) }
+      self.configureGrid(on: screen)
+      self.hintSelected = false
+      self.hintsWindow.front(on: screen).hideCursor().call()
       return false
     },
   ]
 
   private lazy var keyToAction: [KeyMapping: (_: CGEvent) -> Void] = [
     mappings.reopenGridView: { _ in
-      self.hintsWindow.front().hideCursor().call()
+      let screen = self.activeScreen ?? EventUtils.activeScreen()
+      self.activeScreen = screen
+      self.activeQuartzFrame = screen.map { EventUtils.quartzFrame(of: $0) }
+      self.configureGrid(on: screen)
+      self.hintsWindow.front(on: screen).hideCursor().call()
       self.hintSelected = false
       self.isReopened = true
     },
@@ -173,8 +189,8 @@ class GridListener: Listener {
     AppEventManager.add(appListener!)
   }
 
-  private func renderGridView() -> Bool {
-    let frame = self.hintsWindow.native().frame
+  private func configureGrid(on screen: NSScreen?) {
+    let frame = self.hintsWindow.native(on: screen).frame
     self.hintsState.rows = AppOptions.shared.grid.rows
     self.hintsState.cols = AppOptions.shared.grid.cols
     self.hintsState.hintWidth = frame.width / CGFloat(self.hintsState.cols)
@@ -182,12 +198,6 @@ class GridListener: Listener {
     self.hintsState.sequence = HintUtils.getLabels(
       from: self.hintsState.rows * self.hintsState.cols)
     self.hintsState.matchingCount = self.hintsState.sequence.count
-
-    if !self.hintSelected && self.appListener != nil {
-      return true
-    }
-    self.hintSelected = false
-    return false
   }
 
   private func onTyping(_ event: CGEvent) {
@@ -215,14 +225,16 @@ class GridListener: Listener {
 
         let col = Double(index).truncatingRemainder(dividingBy: Double(hintsState.cols))
         let row = trunc(Double(index) / Double(hintsState.cols))
-        let x: CGFloat = hintsState.hintWidth * col + (hintsState.hintWidth / 2)
-        let y: CGFloat = hintsState.hintHeight * row + (hintsState.hintHeight / 2)
+        let localX: CGFloat = hintsState.hintWidth * col + (hintsState.hintWidth / 2)
+        let localY: CGFloat = hintsState.hintHeight * row + (hintsState.hintHeight / 2)
+        let origin = activeQuartzFrame?.origin ?? .zero
 
         clearHints()
         hintSelected = true
-        mouseWindow.front().call()
+        self.mouseState.windowOrigin = origin
         self.mouseState.focusedRect = nil
-        return moveTo(x: x, y: y)
+        mouseWindow.front(on: activeScreen).call()
+        return moveTo(x: origin.x + localX, y: origin.y + localY)
       default:
         return
       }
@@ -255,6 +267,9 @@ class GridListener: Listener {
     mouseState.dragging = false
     clearHints()
     mouseWindow.hide().call()
+    activeScreen = nil
+    activeQuartzFrame = nil
+    mouseState.windowOrigin = .zero
     if let event = CGEvent(source: nil) {
       EventUtils.leftMouseUp(event.location)
     }
@@ -265,7 +280,8 @@ class GridListener: Listener {
   }
 
   private func moveTo(x: CGFloat, y: CGFloat) {
-    mouseState.position = CGPointMake(x, y)
+    mouseState.position = EventUtils.normalizePoint(
+      CGPointMake(x, y), in: activeQuartzFrame)
     if mouseState.dragging {
       EventUtils.move(mouseState.position, type: .leftMouseDragged)
     } else {
@@ -285,9 +301,10 @@ class GridListener: Listener {
   }
 
   private func moveRelative(offsetX: Int = 0, offsetY: Int = 0) {
-    mouseState.position.x += CGFloat(offsetX)
-    mouseState.position.y += CGFloat(offsetY)
-    mouseState.position = EventUtils.normalizePoint(mouseState.position)
+    var next = mouseState.position
+    next.x += CGFloat(offsetX)
+    next.y += CGFloat(offsetY)
+    mouseState.position = EventUtils.normalizePoint(next, in: activeQuartzFrame)
     if mouseState.dragging {
       EventUtils.move(mouseState.position, type: .leftMouseDragged)
     } else {
