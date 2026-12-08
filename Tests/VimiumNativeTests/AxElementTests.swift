@@ -241,4 +241,22 @@ final class AxElementTests: XCTestCase {
     XCTAssertEqual(result.count, 1)
     XCTAssertTrue(result.first?.raw === visible)
   }
+
+  func testMenuBarRectConvertsSecondaryMonitorsToQuartzCoordinates() {
+    let primary = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+    let leftFrame = CGRect(x: -1352, y: 104, width: 1352, height: 878)
+    let leftVisible = CGRect(x: -1352, y: 104, width: 1352, height: 849.5)
+    let rightFrame = CGRect(x: 2560, y: 82, width: 1920, height: 1080)
+
+    XCTAssertEqual(
+      MenuBarItems.menuBarRect(
+        screenFrame: leftFrame, visibleFrame: leftVisible, primaryScreenFrame: primary,
+        fallbackThickness: 22),
+      CGRect(x: -1352, y: 458, width: 1352, height: 28.5))
+    XCTAssertEqual(
+      MenuBarItems.menuBarRect(
+        screenFrame: rightFrame, visibleFrame: rightFrame, primaryScreenFrame: primary,
+        fallbackThickness: 22),
+      CGRect(x: 2560, y: 278, width: 1920, height: 22))
+  }
 }

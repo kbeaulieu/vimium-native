@@ -38,7 +38,9 @@ class FzFindListener: Listener {
     state.search = ""
     InputSourceUtils.selectAbc()
     timeline.mark("selectAbc")
-    hintsWindow.front().call()
+    let initialScreen = EventUtils.activeScreen()
+    state.windowOrigin = initialScreen.map { EventUtils.quartzFrame(of: $0).origin } ?? .zero
+    hintsWindow.front(on: initialScreen).call()
     timeline.mark("window front")
     hintsWindow.hideCursor().call()
     timeline.mark("hideCursor")
@@ -51,8 +53,16 @@ class FzFindListener: Listener {
     traversalTask = Task { [weak self] in
       guard let self else { return }
       timeline.mark("task start")
-      let hints = await self.getFrontMostClickableHints(timeline)
+      let (hints, targetScreen) = await self.getFrontMostClickableHints(
+        timeline, initialScreen: initialScreen)
       guard !Task.isCancelled else { return }
+
+      if let targetScreen {
+        self.state.windowOrigin = EventUtils.quartzFrame(of: targetScreen).origin
+        if targetScreen != initialScreen {
+          self.hintsWindow.front(on: targetScreen).hideCursor().call()
+        }
+      }
 
       var visit = Set<Int>()
       self.hints = hints.filter({ el in
@@ -80,32 +90,47 @@ class FzFindListener: Listener {
     }
   }
 
-  private func getFrontMostClickableHints(_ timeline: BenchTimeline) async -> [AxElement] {
-    guard let app = NSWorkspace.shared.frontmostApplication else { return [] }
+  private func getFrontMostClickableHints(
+    _ timeline: BenchTimeline, initialScreen: NSScreen?
+  ) async -> (hints: [AxElement], screen: NSScreen?) {
+    guard let app = NSWorkspace.shared.frontmostApplication else { return ([], initialScreen) }
     let pid = app.processIdentifier
     let appEl = AXUIElementCreateApplication(pid)
 
     AXUIElementSetAttributeValue(appEl, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
     timeline.mark("set AXEnhancedUserInterface")
-    let menuBar = AppOptions.shared.hintMenuBar ? MenuBarItems.menuBar() : .null
-    let menuBarTask = Task.detached(priority: .userInitiated) {
-      MenuBarItems.fetch(menuBar: menuBar)
-    }
     var winRef: CFTypeRef?
     let winResult = AXUIElementCopyAttributeValue(
       appEl, kAXMainWindowAttribute as CFString, &winRef)
-
     timeline.mark("copy main window")
+
+    var mainWindowEl: AxElement?
+    var targetScreen = initialScreen
+    if winResult == .success, let mainWindow = winRef as! AXUIElement? {
+      let el = AxElement(mainWindow)
+      mainWindowEl = el
+      if let windowBound = el.bound,
+        let windowScreen = EventUtils.screen(forQuartzRect: windowBound)
+      {
+        targetScreen = windowScreen
+      }
+    }
+
+    let menuBar = AppOptions.shared.hintMenuBar ? MenuBarItems.menuBar(on: targetScreen) : .null
+    let menuBarTask = Task.detached(priority: .userInitiated) {
+      MenuBarItems.fetch(menuBar: menuBar)
+    }
+
     var result: [AxElement] = []
     // Menu bar is still hinted for apps without windows
-    if winResult == .success, let mainWindow = winRef as! AXUIElement? {
+    if let mainWindowEl {
       TraversalRecorder.begin(app: app.localizedName ?? "pid \(pid)")
-      result = await AxElement(mainWindow).findVisible()
+      result = await mainWindowEl.findVisible()
       timeline.mark("traversal (findVisible)")
     }
     let menuBarHints = MenuBarItems.hints(await menuBarTask.value)
     timeline.mark("menu bar (\(menuBarHints.count) hints)")
-    return result + menuBarHints
+    return (result + menuBarHints, targetScreen)
   }
 
   private func onClose() {
@@ -123,6 +148,7 @@ class FzFindListener: Listener {
       self.state.hints = []
       self.state.search = ""
       self.state.loading = false
+      self.state.windowOrigin = .zero
     }
   }
 

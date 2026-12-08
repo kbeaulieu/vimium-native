@@ -20,6 +20,7 @@ struct FzFindHintsView: View {
         self.state.fzfMode
         ? self.state.search.lowercased().replacingOccurrences(of: " ", with: "") : state.search
       let container = geo.frame(in: .global)
+      let origin = state.windowOrigin
       let hintOptions = (
         hintSize: AppOptions.shared.hintFontSize, padding: 4.0, shadowRadius: 6.0
       )
@@ -46,13 +47,16 @@ struct FzFindHintsView: View {
             RoundedRectangle(cornerRadius: 10)
               .stroke(border, lineWidth: 1)
               .frame(width: bound.width, height: bound.height)
-              .position(x: bound.midX - container.minX, y: bound.midY - container.minY)
+              .position(
+                x: bound.midX - origin.x - container.minX,
+                y: bound.midY - origin.y - container.minY)
               .zIndex(zIndex - 0.5)
               .opacity(opacity)
           }
 
           Tooltip(
-            height: hintOptions.hintSize, triangleHeight: triangleHeight, position: points[i],
+            height: hintOptions.hintSize, triangleHeight: triangleHeight,
+            position: CGPoint(x: points[i].x - origin.x, y: points[i].y - origin.y),
             container: container, backgroundColor: colors.bg
           ) {
             Text(text.uppercased())

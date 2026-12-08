@@ -79,15 +79,28 @@ enum MenuBarItems {
 
   // Menu bar of the hints window's screen, see AppWindowBuilder, flipped to AX
   // coordinates (origin at the top left of the primary screen)
-  @MainActor
-  static func menuBar() -> CGRect {
-    guard let screen = NSScreen.main, let primary = NSScreen.screens.first?.frame
-    else { return .null }
+  static func menuBarRect(
+    screenFrame: CGRect,
+    visibleFrame: CGRect,
+    primaryScreenFrame: CGRect,
+    fallbackThickness: CGFloat
+  ) -> CGRect {
     // Visible frame includes the menu bar when it's hidden automatically
-    let height = max(
-      screen.frame.maxY - screen.visibleFrame.maxY, NSStatusBar.system.thickness)
+    let height = max(screenFrame.maxY - visibleFrame.maxY, fallbackThickness)
     return CGRect(
-      x: screen.frame.minX, y: primary.maxY - screen.frame.maxY,
-      width: screen.frame.width, height: height)
+      x: screenFrame.minX, y: primaryScreenFrame.maxY - screenFrame.maxY,
+      width: screenFrame.width, height: height)
+  }
+
+  @MainActor
+  static func menuBar(on screen: NSScreen? = nil) -> CGRect {
+    guard let screen = screen ?? EventUtils.activeScreen(),
+      let primary = EventUtils.primaryScreenFrame()
+    else { return .null }
+    return menuBarRect(
+      screenFrame: screen.frame,
+      visibleFrame: screen.visibleFrame,
+      primaryScreenFrame: primary,
+      fallbackThickness: NSStatusBar.system.thickness)
   }
 }

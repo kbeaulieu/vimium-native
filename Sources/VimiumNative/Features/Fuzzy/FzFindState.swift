@@ -4,6 +4,7 @@ import SwiftUI
 final class FzFindState: ObservableObject {
   @Published var hints: [AxElement] = []
   @Published var texts: [String] = []
+  @Published var windowOrigin = CGPoint.zero
   @Published var loading = false
   @Published var search = ""
   @Published var zIndexInverted = false
