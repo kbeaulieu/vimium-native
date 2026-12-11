@@ -57,6 +57,32 @@ can use keys `d,u,<S>h,<S>j,<S>k,<S>l` directions are just like in vi (`<S>`
 indicates shift) to scroll the current cursor position which is center of screen
 by default
 
+## Trigger from a launcher (Raycast)
+
+Features can be started without their key binding, so a launcher can own the
+shortcuts, e.g. the Raycast extension
+[Vim Leader Key](https://www.raycast.com/akshay_k/vim-leader-key). Names are
+`hints`, `copy-hints`, `grid` and `scroll`. VimiumNative has to be running
+
+- As a shell command: `vimium trigger hints`
+- As a URL (needs the app bundle): `vimium-native://hints`
+
+Example of Vim Leader Key actions
+
+```json
+{
+  "key": "v",
+  "type": "group",
+  "label": "Vimium",
+  "actions": [
+    { "key": "h", "type": "url", "label": "Hints", "value": "vimium-native://hints" },
+    { "key": "y", "type": "url", "label": "Copy hints", "value": "vimium-native://copy-hints" },
+    { "key": "g", "type": "url", "label": "Grid", "value": "vimium-native://grid" },
+    { "key": "s", "type": "command", "label": "Scroll", "value": "/opt/homebrew/bin/vimium trigger scroll" }
+  ]
+}
+```
+
 ## Keybindings
 
 Every keybinding used in this demo can be customized using config file more in

@@ -56,7 +56,26 @@ final class LaunchAgentTests: XCTestCase {
       AppCommands.parseArguments(["vimium-native", "service", "status"]),
       .service(.status))
     XCTAssertEqual(
+      AppCommands.parseArguments(["vimium", "trigger", "copy-hints"]),
+      .trigger(.copyHints))
+    XCTAssertEqual(
+      AppCommands.parseArguments(["vimium", "trigger", "nope"]),
+      .help(unknown: "trigger nope"))
+    XCTAssertEqual(
+      AppCommands.parseArguments(["vimium", "trigger"]),
+      .help(unknown: "trigger"))
+    XCTAssertEqual(
       AppCommands.parseArguments(["vimium-native", "unknown"]),
       .help(unknown: "unknown"))
+  }
+
+  func testTriggerActionParsesUrlScheme() throws {
+    XCTAssertEqual(
+      TriggerAction.parse(url: try XCTUnwrap(URL(string: "vimium-native://hints"))), .hints)
+    XCTAssertEqual(
+      TriggerAction.parse(url: try XCTUnwrap(URL(string: "vimium-native://copy-hints"))),
+      .copyHints)
+    XCTAssertNil(TriggerAction.parse(url: try XCTUnwrap(URL(string: "vimium-native://nope"))))
+    XCTAssertNil(TriggerAction.parse(url: try XCTUnwrap(URL(string: "https://hints"))))
   }
 }

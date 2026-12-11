@@ -11,6 +11,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     AppEventManager.add(GridListener())
   }
 
+  // Registered before launch finishes so a URL that launched the app isn't lost
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    RemoteTrigger.shared.start()
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     attemptStartListening(prompt: true)
   }

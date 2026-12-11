@@ -38,6 +38,7 @@ final class AppCommands: NSObject, NSMenuDelegate {
     case listFonts
     case listLayouts
     case service(ServiceAction)
+    case trigger(TriggerAction)
     case help(unknown: String?)
   }
 
@@ -78,6 +79,12 @@ final class AppCommands: NSObject, NSMenuDelegate {
         return .help(unknown: "service \(sub)")
       }
       return .service(action)
+    case "trigger":
+      guard args.count == 2 else { return .help(unknown: "trigger") }
+      guard let action = TriggerAction(rawValue: args[1]) else {
+        return .help(unknown: "trigger \(args[1])")
+      }
+      return .trigger(action)
     default:
       return .help(unknown: first)
     }
@@ -417,6 +424,10 @@ final class AppCommands: NSObject, NSMenuDelegate {
 
   private func showHelp(entered: String?) {
     let header = entered.map { "\n  What do you mean by '\($0)'?\n" } ?? ""
+    let actions = TriggerAction.allCases.map { "vimium trigger \($0.rawValue)" }
+      .joined(separator: "\n      ")
+    let links = TriggerAction.allCases.map { "\(TriggerAction.urlScheme)://\($0.rawValue)" }
+      .joined(separator: "\n      ")
     print(
       """
       \(header)
@@ -430,9 +441,18 @@ final class AppCommands: NSObject, NSMenuDelegate {
             vimium service stop - Stop running LaunchAgent for this session
             vimium service restart - Restart installed LaunchAgent
             vimium service status - Show LaunchAgent status and log paths
+            vimium trigger <action> - Start a feature in the running instance without its key binding
             vimium list-fonts - List available fonts on the system
             vimium list-layouts - List available keyboard layouts on the system
             vimium - Run in foreground
+
+        Trigger actions (usable from launchers like Raycast):
+
+            \(actions)
+
+        Deep links (need the app bundle, VimiumNative has to be running):
+
+            \(links)
 
       """)
   }
@@ -475,6 +495,12 @@ final class AppCommands: NSObject, NSMenuDelegate {
       }
     case .service(let action):
       runServiceAction(action)
+    case .trigger(let action):
+      exitAfter {
+        RemoteTrigger.post(action)
+        // Gives the notification time to leave the process before exiting
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+      }
     case .help(let unknown):
       showHelp(entered: unknown)
       exit(unknown == nil ? 0 : 1)

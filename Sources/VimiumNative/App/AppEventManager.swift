@@ -58,46 +58,7 @@ class AppEventManager {
           if listener.matches(event) {
             BenchUtils.tapTime = BenchUtils.now()
             DispatchQueue.main.async {
-              listener.callback(event)
-
-              nonisolated(unsafe) var mouseMonitor: Any? = nil
-              nonisolated(unsafe) var spaceObserver: NSObjectProtocol? = nil
-              nonisolated(unsafe) let listener = listener
-
-              spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.activeSpaceDidChangeNotification,
-                object: nil,
-                queue: .main
-              ) { _ in
-                if let monitor = mouseMonitor {
-                  NSEvent.removeMonitor(monitor)
-                }
-                mouseMonitor = nil
-                if let observer = spaceObserver {
-                  NSWorkspace.shared.notificationCenter.removeObserver(observer)
-                }
-                spaceObserver = nil
-                MainActor.assumeIsolated {
-                  listener.abort()
-                }
-              }
-
-              mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [
-                .mouseMoved, .scrollWheel,
-              ]) { event in
-                guard let cgEvent = event.cgEvent else { return }
-                let senderPID = cgEvent.getIntegerValueField(.eventSourceUnixProcessID)
-                guard senderPID == 0 else { return }
-                if let monitor = mouseMonitor {
-                  NSEvent.removeMonitor(monitor)
-                }
-                mouseMonitor = nil
-                if let observer = spaceObserver {
-                  NSWorkspace.shared.notificationCenter.removeObserver(observer)
-                }
-                spaceObserver = nil
-                listener.abort()
-              }
+              AppEventManager.activate(listener, for: event)
             }
 
             return nil
@@ -116,6 +77,70 @@ class AppEventManager {
     CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
     CGEvent.tapEnable(tap: eventTap, enable: true)
     return CGEvent.tapIsEnabled(tap: eventTap)
+  }
+
+  /// Runs the matched listener and installs the observers that abort it when
+  /// the user switches space or moves the mouse / scrolls physically.
+  private static func activate(_ listener: Listener, for event: CGEvent) {
+    listener.callback(event)
+
+    nonisolated(unsafe) var mouseMonitor: Any? = nil
+    nonisolated(unsafe) var spaceObserver: NSObjectProtocol? = nil
+    nonisolated(unsafe) let target = listener
+
+    spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.activeSpaceDidChangeNotification,
+      object: nil,
+      queue: .main
+    ) { _ in
+      if let monitor = mouseMonitor {
+        NSEvent.removeMonitor(monitor)
+      }
+      mouseMonitor = nil
+      if let observer = spaceObserver {
+        NSWorkspace.shared.notificationCenter.removeObserver(observer)
+      }
+      spaceObserver = nil
+      MainActor.assumeIsolated {
+        target.abort()
+      }
+    }
+
+    mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [
+      .mouseMoved, .scrollWheel,
+    ]) { event in
+      guard let cgEvent = event.cgEvent else { return }
+      let senderPID = cgEvent.getIntegerValueField(.eventSourceUnixProcessID)
+      guard senderPID == 0 else { return }
+      if let monitor = mouseMonitor {
+        NSEvent.removeMonitor(monitor)
+      }
+      mouseMonitor = nil
+      if let observer = spaceObserver {
+        NSWorkspace.shared.notificationCenter.removeObserver(observer)
+      }
+      spaceObserver = nil
+      target.abort()
+    }
+  }
+
+  /// Simulates pressing `mapping` as if it came from the keyboard so a
+  /// feature can be started without its key binding, e.g. from the CLI.
+  /// Only the idle listeners are consulted, an active session is left alone.
+  static func trigger(_ mapping: KeyMapping) {
+    guard
+      let event = CGEvent(
+        keyboardEventSource: nil, virtualKey: CGKeyCode(mapping.key.rawValue), keyDown: true)
+    else { return }
+    event.flags = mapping.modifiers.reduce(into: CGEventFlags()) { $0.insert($1.cgEventFlag) }
+
+    for listener in listeners.reversed() where !(listener is AppListener) {
+      if listener.matches(event) {
+        BenchUtils.tapTime = BenchUtils.now()
+        activate(listener, for: event)
+        return
+      }
+    }
   }
 
   static func stop() {
