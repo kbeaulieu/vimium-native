@@ -67,6 +67,9 @@ shortcuts, e.g. the Raycast extension
 - As a shell command: `vimium trigger hints`
 - As a URL (needs the app bundle): `vimium-native://hints`
 
+To only use the launcher, set `start_shortcuts=false` in the config, the default
+shortcuts that start a feature are then ignored without unbinding each of them
+
 Example of Vim Leader Key actions
 
 ```json
@@ -227,6 +230,11 @@ abc_layout=com.apple.keylayout.ABC
 
 # Controls if menu item should be visible in the system tray: true | false
 show_menu_item=true
+
+# Set to false to disable the key bindings that start hints, copy hints, grid
+# and scroll, to start them only with `vimium trigger <action>` or deep links
+# (see "Trigger from a launcher"). Keys used once a feature started still work
+start_shortcuts=true
 
 # Determines the children count for node to be "small", if the node
 # is considered direct children are evaluated on element bound visibility

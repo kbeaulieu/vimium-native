@@ -54,7 +54,10 @@ class AppEventManager {
           return preserve
         }
 
+        let startShortcuts = AppOptions.shared.startShortcuts
         for listener in AppEventManager.listeners.reversed() {
+          // Idle listeners only start a feature, which `start_shortcuts` can disable
+          if !startShortcuts && !(listener is AppListener) { continue }
           if listener.matches(event) {
             BenchUtils.tapTime = BenchUtils.now()
             DispatchQueue.main.async {

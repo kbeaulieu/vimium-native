@@ -122,6 +122,15 @@ final class AppOptions {
   var showMenuItem = true
 
   // EXAMPLE:
+  //   start_shortcuts=false
+  // NOTE: Set to false to disable the key bindings that start hints, copy hints,
+  // grid and scroll (key_show_hints, key_show_copy_hints, key_show_grid,
+  // key_start_scroll). Keys used inside an already started feature stay as is.
+  // Meant to start features only via `vimium trigger <action>` or deep links
+  // (vimium-native://<action>) e.g. from Raycast
+  var startShortcuts = true
+
+  // EXAMPLE:
   //   small_node_threshold=750
   // NOTE: Determines the children count for node to be "small", if the node
   // is considered direct children are evaluated on element bound visibility
@@ -260,6 +269,8 @@ final class AppOptions {
         try self.smallNodeThreshold = parseInt(value: value, field: key)
       case "show_menu_item":
         try self.showMenuItem = parseBool(value: value, field: key)
+      case "start_shortcuts":
+        try self.startShortcuts = parseBool(value: value, field: key)
       case "abc_layout":
         self.abcLayout = value
       case "letter_spacing":
